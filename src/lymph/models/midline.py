@@ -236,6 +236,13 @@ class Midline(
                     )
                     key = "unknown_cohort_ext" if midext else "unknown_cohort_noext"
                     other_children[key] = self._unknown_cohort[midext]
+        else:
+            self._discarded = models.Bilateral(
+                graph_dict=graph_dict,
+                uni_kwargs=uni_kwargs,
+                is_symmetric=self.is_symmetric,
+            )
+            other_children["discarded"] = self._discarded
 
         diagnosis_times.Composite.__init__(
             self,
@@ -514,7 +521,10 @@ class Midline(
     def patient_data(self) -> pd.DataFrame:
         """Dataset with an additional column denoting corresponding models.
 
-        The index is the row position in the loaded data.
+        Contains every loaded patient, in the order of the input data. The index is
+        the patient's row position in the input data, and the column
+        ``("_model", "core", "cohort")`` names the child model it was assigned to
+        (``"discarded"`` if it is not modelled).
         """
         if not self._loaded:
             raise AttributeError("No patient data loaded yet.")
@@ -926,9 +936,10 @@ class Midline(
         5. Nothing known: the :py:attr:`.unknown` model, which marginalizes over all
            cohorts.
 
-        Unknown-cohort and unknown patients are only kept if
-        :py:attr:`.marginalize_unknown` is ``True``. Otherwise they are discarded with
-        a warning. The columns are not checked for consistency with each other.
+        Unknown-cohort and unknown patients are only kept for modelling if
+        :py:attr:`.marginalize_unknown` is ``True``. Otherwise they are labelled as
+        discarded with a warning. The columns are not checked for consistency with
+        each other.
 
         The split data is sent to the :py:meth:`.Bilateral.load_patient_data` method of
         the respective models.
@@ -939,13 +950,16 @@ class Midline(
         if self.use_central:
             data_models["central"] = self.central
 
+        route.mask(~route.isin(data_models), "discarded", inplace=True)
+        if not self.marginalize_unknown:
+            data_models["discarded"] = self._discarded
         self._loaded = {}
         for name, model in data_models.items():
             selected = (route == name).to_numpy()
             model.load_patient_data(patient_data[selected], mapping)
             self._loaded[name] = (model, np.flatnonzero(selected))
 
-        discarded = ~route.isin(data_models)
+        discarded = route.eq("discarded")
         if discarded.any():
             warnings.warn(f"Discarding {discarded.sum()} patients with unknown cohort.")
 
@@ -1108,10 +1122,15 @@ class Midline(
     ) -> np.ndarray:
         """Compute the likelihood of each patient individually.
 
-        It will return an array with the likelihood of each patient. If the option
-        ``per_cohort`` is set to ``True``, the likelihood of the patient's diagnosis
-        within each cohort is returned, conditioned on being assigned to that cohort.
-        This is only defined without midline extension evolution, i.e. if
+        It will return an array with the likelihood of each patient. Patients that
+        are not modelled (only possible if :py:attr:`.marginalize_unknown` is
+        ``False``, see :py:meth:`load_patient_data`) get NaN. Hence,
+        ``np.nansum(np.log(model.patient_likelihoods(t_stage)))`` equals
+        ``model.likelihood(t_stage=t_stage)``.
+
+        If the option ``per_cohort`` is set to ``True``, the likelihood of the patient's
+        diagnosis within each cohort is returned, conditioned on being assigned to that
+        cohort. This is only defined without midline extension evolution, i.e. if
         ``use_midext_evo`` is ``False``. Central patients then get NaN in every column.
 
         Only patients of the given T-stage (argument ``t_stage``) are returned.
@@ -1147,6 +1166,9 @@ class Midline(
                 stage_rows = rows[t_col[rows] == stage]
                 central_llhs[stage_rows] = self.central.patient_likelihoods(stage)
 
+        if not self.marginalize_unknown:
+            rows = self._loaded["discarded"][1]
+            llhs[rows] = np.nan
         is_central = ~np.isnan(central_llhs)
         if per_cohort:
             llhs[is_central] = np.nan

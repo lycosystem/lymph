@@ -27,6 +27,7 @@ def make_model(
     use_midext_evo: bool,
     use_central: bool = False,
     use_mixing: bool = True,
+    marginalize_unknown: bool = True,
     trinary: bool = False,
     seed: int = 42,
 ) -> models.Midline:
@@ -38,6 +39,7 @@ def make_model(
         use_midext_evo=use_midext_evo,
         use_central=use_central,
         use_mixing=use_mixing,
+        marginalize_unknown=marginalize_unknown,
     )
     model.set_modality("CT", spec=0.76, sens=0.81)
     model.set_modality("FNA", spec=0.98, sens=0.80, kind="pathological")
@@ -374,6 +376,68 @@ def test_invalid_params_give_zero_likelihood(loaded_model: models.Midline) -> No
 
     assert loaded_model.likelihood(given_params={name: 1.5}) == -np.inf
     assert loaded_model.likelihood(given_params={name: 1.5}, log=False) == 0.0
+
+
+def test_patient_data_keeps_discarded_patients(cohorts, data) -> None:
+    """Check that discarded patients are correctly labelled."""
+    model = make_model(cohorts, use_midext_evo=False, marginalize_unknown=False)
+    with pytest.warns(UserWarning, match="Discarding"):
+        load(model, data)
+    route = model._route_patients(data, cohort_bins=COHORT_BINS[model.num_cohorts])
+    expected = route.where(route.str.startswith("cohort"), "discarded")
+
+    assert model.patient_data.index.tolist() == list(range(len(data)))
+    assert model.patient_data[MAP_COHORT_COL].tolist() == expected.tolist()
+
+
+@pytest.mark.parametrize("t_stage", [None, "early"])
+def test_likelihood_equals_nansum_with_discarded(
+    cohorts,
+    use_midext_evo,
+    data,
+    t_stage,
+) -> None:
+    """Check that likelihood and patient_likelihoods align."""
+    model = make_model(cohorts, use_midext_evo, marginalize_unknown=False)
+    load(model, data)  # crashed before the fix
+    llhs = model.patient_likelihoods(t_stage=t_stage)
+    is_discarded = model.patient_data[MAP_COHORT_COL].eq("discarded").to_numpy()
+    if t_stage is not None:
+        t_mask = (model.patient_data[MAP_T_COL] == t_stage).to_numpy()
+        is_discarded = is_discarded[t_mask]
+    assert np.isnan(llhs[is_discarded]).all()
+    assert np.all(llhs[~is_discarded] > 0.0)
+    assert np.isclose(np.nansum(np.log(llhs)), model.likelihood(t_stage=t_stage))
+
+
+def test_discarded_patients_do_not_change_likelihood(
+    cohorts,
+    use_midext_evo,
+    data,
+) -> None:
+    """Check if discarded patients don't change the likelihood."""
+    with_discarded = make_model(cohorts, use_midext_evo, marginalize_unknown=False)
+    load(with_discarded, data)
+    is_discarded = (
+        with_discarded.patient_data[MAP_COHORT_COL] == "discarded"
+    ).to_numpy()
+
+    without = make_model(cohorts, use_midext_evo, marginalize_unknown=False)
+    load(without, data[~is_discarded])
+
+    assert np.isclose(with_discarded.likelihood(), without.likelihood())
+
+
+def test_per_cohort_discarded_rows_are_nan(cohorts, data) -> None:
+    """Test the discarded rows are nan also with ``per_cohort = True``."""
+    model = make_model(cohorts, use_midext_evo=False, marginalize_unknown=False)
+    load(model, data)
+    per_cohort = model.patient_likelihoods(per_cohort=True)
+    summed = model.patient_likelihoods()
+    is_discarded = (model.patient_data[MAP_COHORT_COL] == "discarded").to_numpy()
+    assert np.isnan(per_cohort[is_discarded]).all()
+    assert not np.isnan(per_cohort[~is_discarded]).any()
+    assert np.allclose(per_cohort @ cohort_weights(model), summed, equal_nan=True)
 
 
 # ----------------------------------------------------------------------------------
