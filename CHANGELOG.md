@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0] - 2026-12-14
+
+### Bug Fixes
+
+- Remove 'dataset' from modalities when loading patient datasets.
+- Fix bug in midline `patient_likelihoods`function and add corresponding tests.
+- Reduce repeated warnings.
+
+### Documentation
+
+- Update documentation for restructured handling of multiple cohorts.
+- Remove old comments and update docstrings.
+
+### Features
+
+- Add first version of extension cohorts.
+  Instead of only lateralised and extended tumours, we now consider the distance
+  the tumor extends across the midline by sorting patients into cohorts
+  based on this distance. For each cohort one `Bilateral` model is created,
+  whose contralateral spread parameters are a mix of ipsilateral spread and the
+  most lateralised contralateral spread.
+- Allow for marginalization over unknown cohorts.
+- Allow for multiple lateralised cohorts.
+- Generalise midline patient likelihoods to multiple cohorts.
+
+### Refactor
+
+- Restructure midline init.
+- Generalise midline parameter get/set to mutliple cohorts.
+- Generalise midline data loading, evolution and risk to multiple cohorts.
+- Adjust datatype `Cohortstype` for cohort information.
+
+### Testing
+
+- Add tests for midline model with multiple cohorts.
+
+### Refac
+
+- Restructure to generalise cohorts formulation.
+
 ## [1.3.8] - 2025-02-17
 
 ### Bug Fixes
@@ -30,8 +70,6 @@ All notable changes to this project will be documented in this file.
 - https://github.com/lycosystem/lymph/issues/113
 
 # Changelog
-
-All notable changes to this project will be documented in this file.
 
 ## [1.3.7] - 2025-10-23
 
@@ -998,6 +1036,7 @@ Almost the entire API has changed. I'd therefore recommend to have a look at the
 - fix pyproject.toml typo
 - add pre-commit hook to check commit msg
 
+[2.0.0]: https://github.com/lycosystem/lymph/compare/1.3.8...2.0.0
 [1.3.8]: https://github.com/lycosystem/lymph/compare/1.3.7...1.3.8
 [1.3.7]: https://github.com/lycosystem/lymph/compare/1.3.6...1.3.7
 [1.3.6]: https://github.com/lycosystem/lymph/compare/1.3.5...1.3.6
