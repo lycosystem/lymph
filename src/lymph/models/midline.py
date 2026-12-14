@@ -954,10 +954,30 @@ class Midline(
         if not self.marginalize_unknown:
             data_models["discarded"] = self._discarded
         self._loaded = {}
-        for name, model in data_models.items():
-            selected = (route == name).to_numpy()
-            model.load_patient_data(patient_data[selected], mapping)
-            self._loaded[name] = (model, np.flatnonzero(selected))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            for name, model in data_models.items():
+                selected = (route == name).to_numpy()
+                model.load_patient_data(patient_data[selected], mapping)
+                self._loaded[name] = (model, np.flatnonzero(selected))
+
+        seen = set()
+        for caught_warning in caught:
+            message = str(caught_warning.message)
+            if message.startswith("No data for T-stage"):
+                continue
+            if (caught_warning.category, message) not in seen:
+                seen.add((caught_warning.category, message))
+                warnings.warn(message, category=caught_warning.category, stacklevel=2)
+
+        loaded_t_stages = set(self.patient_data[MAP_T_COL])
+        for t_stage in self.t_stages:
+            if t_stage not in loaded_t_stages:
+                warnings.warn(
+                    f"No data for T-stage {t_stage} found.",
+                    category=types.DataWarning,
+                    stacklevel=2,
+                )
 
         discarded = route.eq("discarded")
         if discarded.any():
