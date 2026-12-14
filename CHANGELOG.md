@@ -18,6 +18,11 @@ All notable changes to this project will be documented in this file.
 ### Features
 
 - Add first version of extension cohorts.
+  Instead of only lateralised and extended tumours, we now consider the distance
+  the tumor extends across the midline by sorting patients into cohorts
+  based on this distance. For each cohort one `Bilateral` model is created,
+  whose contralateral spread parameters are a mix of ipsilateral spread and the
+  most lateralised contralateral spread.
 - Allow for marginalization over unknown cohorts.
 - Allow for multiple lateralised cohorts.
 - Generalise midline patient likelihoods to multiple cohorts.
