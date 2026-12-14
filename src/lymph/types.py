@@ -222,6 +222,22 @@ DiagnosisType = dict[str, PatternType]
 ... }
 """
 
+CohortsType = Mapping[int, bool] | Sequence[bool]
+"""Midline extension status of each cohort.
+
+Either a sequence of bools, where the position is the cohort id, or a mapping of
+cohort id to bool. ``True`` means the cohort represents patients with midline
+extension, ``False`` lateralised patients. Cohort ids must be ``0, ..., N-1``
+without gaps, ordered from most lateralised to most extended: cohort 0 is the
+lateralised reference, and all lateralised cohorts come before the extended ones.
+
+This can be passed to the :py:class:`~lymph.models.midline.Midline` constructor.
+
+Example: ``(False, True, True)`` or ``{0: False, 1: True, 2: True}``, i.e. one
+lateralised and two extended cohorts. The default ``(False, True)`` corresponds
+to the classic no-extension / extension model.
+"""
+
 
 ModelT = TypeVar("ModelT", bound="Model")
 
